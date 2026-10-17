@@ -1,0 +1,202 @@
+# source: https://habr.com/ru/articles/850864/
+kind: Namespace
+apiVersion: v1
+metadata:
+  name: console
+---
+kind: ServiceAccount
+apiVersion: v1
+metadata:
+  name: console
+  namespace: console
+---
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: okd-console-role
+subjects:
+  - kind: ServiceAccount
+    name: console
+    namespace: console
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+---
+kind: Secret
+apiVersion: v1
+metadata:
+  name: app-cookie-keys
+  namespace: console
+data:
+  cookie-authentication-key: WG1PI8NhyFBeuzZfmuMrb9hS7lZgyqn7CGzwTRYK2v4=
+  cookie-encryption-key: WDuzhg2M4hgyN3EvJvORErKwGcwReLRivOpsTB+RQ4I=
+type: Opaque
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: console
+  namespace: console
+  labels:
+    app: console
+    component: ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: console
+      component: ui
+  template:
+    metadata:
+      name: console
+      creationTimestamp: null
+      labels:
+        app: console
+        component: ui
+    spec:
+      restartPolicy: Always
+      serviceAccountName: console
+      schedulerName: default-scheduler
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: component
+                      operator: In
+                      values:
+                        - ui
+                topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 30
+      securityContext: {}
+      containers:
+        - name: console
+          image: quay.io/openshift/origin-console:5.1.0
+          command:
+            - /opt/bridge/bin/bridge
+          args:
+            - '--public-dir=/opt/bridge/static'
+            - '--listen=http://0.0.0.0:8080'
+            - '--k8s-mode=in-cluster'
+            - '--base-address=https://console.k8s.ru'
+            - '--user-auth=oidc'
+            - '--user-auth-oidc-issuer-url=https://keycloak.k8s.ru:8443/realms/kubernetes'
+            - '--user-auth-oidc-client-id=kubernetes'
+            - '--user-auth-oidc-client-secret=7QAA7kdZEHwEx7QJJBbiA1d7BIu5aRgg'
+            - '--cookie-encryption-key-file=/etc/app/keys/cookie-encryption-key'
+            - '--cookie-authentication-key-file=/etc/app/keys/cookie-authentication-key'
+            - '--user-auth-oidc-ca-file=/etc/pki/custom-ca/ca.crt'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 100Mi
+            requests:
+              cpu: 50m
+              memory: 50Mi
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+              scheme: HTTP
+            timeoutSeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+              scheme: HTTP
+            initialDelaySeconds: 0
+            timeoutSeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          imagePullPolicy: IfNotPresent
+          volumeMounts:
+            - name: cookie-keys
+              mountPath: /etc/app/keys
+              readOnly: true
+            - name: keycloak-ca
+              mountPath: /etc/pki/custom-ca
+              readOnly: true
+      serviceAccount: console
+      dnsPolicy: ClusterFirst
+      volumes:
+        - name: cookie-keys
+          secret:
+            secretName: app-cookie-keys
+        - name: keycloak-ca
+          secret:
+            secretName: root-ca
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 100%
+      maxUnavailable: 50%
+  revisionHistoryLimit: 10
+  progressDeadlineSeconds: 600
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: console
+  namespace: console
+spec:
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+  internalTrafficPolicy: Cluster
+  type: ClusterIP
+  selector:
+    app: console
+    component: ui
+---
+mkdir console_certs
+
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+    -keyout console_certs/tls.key \
+    -out console_certs/tls.crt \
+    -subj "/CN=console.k8s.ru/O=Big Penis"
+
+kubectl create secret tls console-tls \
+    --key console_certs/tls.key \
+    --cert console_certs/tls.crt \
+    --namespace=console
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: console
+  namespace: console
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - console.k8s.ru
+      secretName: console-tls
+  rules:
+    - host: console.k8s.ru
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: console
+                port:
+                  number: 80
