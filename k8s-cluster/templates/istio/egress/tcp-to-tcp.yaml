@@ -1,0 +1,74 @@
+---
+kind: Gateway
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-tcp-to-tcp-vault-gw
+  namespace: app
+spec:
+  selector:
+    istio: egressgateway-app
+  servers:
+    - hosts:
+        - vault.k8s.ru
+      port:
+        name: tls-3100
+        number: 3100
+        protocol: TLS
+      tls:
+        mode: PASSTHROUGH
+---
+kind: VirtualService
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-tcp-to-tcp-vault-vs
+  namespace: app
+spec:
+  exportTo:
+    - .
+  gateways:
+    - egress-tcp-to-tcp-vault-gw
+    - mesh
+  hosts:
+    - vault.k8s.ru
+  tls:
+    - match:
+        - gateways:
+            - mesh
+          port: 8200
+          sniHosts:
+            - vault.k8s.ru
+      route:
+        - destination:
+            host: egressgateway-app
+            port:
+              number: 3100
+    - match:
+        - gateways:
+            - egress-tcp-to-tcp-vault-gw
+          port: 3100
+          sniHosts:
+            - vault.k8s.ru
+      route:
+        - destination:
+            host: vault.k8s.ru
+            port:
+              number: 8200
+---
+kind: ServiceEntry
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-tcp-to-tcp-vault-se
+  namespace: app
+spec:
+  exportTo:
+    - .
+  hosts:
+    - vault.k8s.ru
+  location: MESH_EXTERNAL
+  endpoints:
+    - address: vault.k8s.ru.
+  ports:
+    - name: tcp-8200
+      number: 8200
+      protocol: TLS
+  resolution: DNS

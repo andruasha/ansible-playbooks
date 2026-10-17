@@ -1,0 +1,218 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: egressgateway-app
+  namespace: app
+  labels:
+    app: egressgateway-app
+    app.kubernetes.io/instance: egressgateway-app
+    app.kubernetes.io/name: egressgateway-app
+    app.kubernetes.io/part-of: istio
+    istio: egressgateway-app
+    istio.io/dataplane-mode: none
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: egressgateway-app
+      istio: egressgateway-app
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 100%
+      maxUnavailable: 50%
+  template:
+    metadata:
+      labels:
+        app: egressgateway-app
+        app.kubernetes.io/instance: egressgateway-app
+        app.kubernetes.io/name: egressgateway-app
+        app.kubernetes.io/part-of: istio
+        istio: egressgateway-app
+        istio.io/dataplane-mode: none
+        istio.io/rev: default
+        sidecar.istio.io/inject: 'true'
+      annotations:
+        inject.istio.io/templates: gateway
+        prometheus.io/scrape: 'false'
+        sidecar.istio.io/inject: 'true'
+    spec:
+      containers:
+        - name: istio-proxy
+          image: auto
+          ports:
+            - containerPort: 8443
+              name: https
+              protocol: TCP
+          resources:
+            limits:
+              cpu: 500m
+              memory: 200Mi
+            requests:
+              cpu: 100m
+              memory: 100Mi
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          imagePullPolicy: Always
+          securityContext:
+            capabilities:
+              drop:
+                - ALL
+            privileged: false
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+      dnsPolicy: ClusterFirst
+      serviceAccountName: default
+      serviceAccount: default
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: 600
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: egressgateway-app
+  namespace: app
+  labels:
+    app: egressgateway-app
+    istio: egressgateway-app
+spec:
+  ports:
+    - name: https-2100
+      protocol: TCP
+      port: 2100
+      targetPort: 2100
+    - name: tcp-3100
+      protocol: TCP
+      port: 3100
+      targetPort: 3100
+  selector:
+    app: egressgateway-app
+    istio: egressgateway-app
+  type: ClusterIP
+---
+kind: DestinationRule
+apiVersion: networking.istio.io/v1beta1
+metadata:
+  name: egress-mtls-between-sidecars-dr
+  namespace: app
+spec:
+  exportTo:
+    - .
+  host: egressgateway-app
+  subsets:
+    - name: egress-ifconfig-mtls-subset
+      trafficPolicy:
+        loadBalancer:
+          simple: LEAST_CONN
+        portLevelSettings:
+          - port:
+              number: 2100
+            tls:
+              mode: ISTIO_MUTUAL
+              sni: ifconfig.me
+---
+kind: VirtualService
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-http-to-https-ifconfig-vs
+  namespace: app
+spec:
+  exportTo:
+    - .
+  gateways:
+    - egress-http-to-https-ifconfig-gw
+    - mesh
+  hosts:
+    - ifconfig.me
+  http:
+    - match:
+        - gateways:
+            - mesh
+          port: 80
+      rewrite:
+        authority: ifconfig.me
+      route:
+        - destination:
+            host: egressgateway-app
+            port:
+              number: 2100
+            subset: egress-ifconfig-mtls-subset
+          weight: 100
+    - match:
+        - gateways:
+            - egress-http-to-https-ifconfig-gw
+          port: 2100
+      rewrite:
+        authority: ifconfig.me
+      route:
+        - destination:
+            host: ifconfig.me
+            port:
+              number: 443
+          weight: 100
+---
+kind: ServiceEntry
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-http-to-https-ifconfig-se
+  namespace: app
+spec:
+  exportTo:
+    - .
+  hosts:
+    - ifconfig.me
+  location: MESH_EXTERNAL
+  endpoints:
+    - address: ifconfig.me.
+  ports:
+    - name: http-80
+      number: 80
+      protocol: HTTP
+    - name: https-443
+      number: 443
+      protocol: HTTPS
+  resolution: DNS
+---
+kind: Gateway
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-http-to-https-ifconfig-gw
+  namespace: app
+spec:
+  selector:
+    istio: egressgateway-app
+  servers:
+    - hosts:
+        - ifconfig.me
+      port:
+        name: https-2100
+        number: 2100
+        protocol: HTTPS
+      tls:
+        mode: ISTIO_MUTUAL
+---
+kind: DestinationRule
+apiVersion: networking.istio.io/v1beta1
+metadata:
+  name: egress-http-to-https-ifconfig-dr
+  namespace: app
+spec:
+  exportTo:
+    - .
+  host: ifconfig.me
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    portLevelSettings:
+      - port:
+          number: 443
+        tls:
+          mode: SIMPLE
+          sni: ifconfig.me
+  workloadSelector:
+    matchLabels:
+      app: egressgateway-app
+      istio: egressgateway-app
