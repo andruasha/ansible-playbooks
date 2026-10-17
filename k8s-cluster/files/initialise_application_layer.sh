@@ -16,6 +16,7 @@ BASE_DIRECTORY=/home/tuz/k8s
 CILIUM_VERSION=1.18.8
 INGRESS_NGINX_VERSION=1.15.1
 ISTIO_VERSION=1.31.1
+VAULT_INJECTOR_VERSION=0.34.1
 #####################
 
 
@@ -24,6 +25,7 @@ info "Добавление Helm репозиториев cilium, ingress-nginx, 
 helm repo add cilium https://helm.cilium.io
 helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
 helm repo add istio https://blob.istio.io/istio-release/charts
+helm repo add hashicorp https://helm.releases.hashicorp.com
 helm repo update
 #=====
 
@@ -235,5 +237,85 @@ helm install istiod istio/istiod \
   --version $ISTIO_VERSION \
   --namespace istio-system \
   --set meshConfig.outboundTrafficPolicy.mode=REGISTRY_ONLY \
+  --set pilot.autoscaleEnabled=false \
+  --set pilot.replicaCount=1 \
+  --set pilot.resources.requests.cpu=10m \
+  --set pilot.resources.requests.memory=10Mi \
+  --set pilot.resources.limits.cpu=500m \
+  --set pilot.resources.limits.memory=512Mi \
   --wait
 #=====
+
+info "Установка helm чарта vault-injector"
+#=====
+helm install vault-injector hashicorp/vault \
+  --version $VAULT_INJECTOR_VERSION \
+  --namespace vault-injector \
+  --create-namespace \
+  --set "global.externalVaultAddr=https://vault.k8s.ru:8200" \
+  --set "injector.enabled=true" \
+  --set "injector.resources.requests.cpu=10m" \
+  --set "injector.resources.requests.memory=10Mi" \
+  --set "injector.resources.limits.cpu=500m" \
+  --set "injector.resources.limits.memory=512Mi" \
+  --set "server.enabled=false" \
+  --set "csi.enabled=false" \
+  --set-file "injector.extraEnvironmentVars.AGENT_INJECT_VAULT_CACERT_BYTES=/usr/local/share/ca-certificates/BigPenisLLC.crt"
+#=====
+
+vault auth enable kubernetes
+
+cat <<EOF > $BASE_DIRECTORY/manifests/vault-auth.yaml
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vault-auth
+  namespace: vault-injector
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: role-tokenreview-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+- kind: ServiceAccount
+  name: vault-auth
+  namespace: vault-injector
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vault-auth-token
+  namespace: vault-injector
+  annotations:
+    kubernetes.io/service-account.name: vault-auth
+type: kubernetes.io/service-account-token
+EOF
+
+vault write auth/kubernetes/config \
+    token_reviewer_jwt="$(kubectl get secret vault-auth-token -n vault-injector -o jsonpath='{.data.token}' | base64 -d)" \
+    kubernetes_host="$(kubectl config view --raw --minify --flatten -o jsonpath='{.clusters[].cluster.server}')" \
+    kubernetes_ca_cert="$(kubectl config view --raw --minify --flatten -o jsonpath='{.clusters[].cluster.certificate-authority-data}' | base64 -d)"
+
+vault secrets enable -path=TEST/K8S/KV kv-v1
+
+vault kv put TEST/K8S/KV/DATABASE password=penis
+
+vault policy write k8s - <<EOF
+path "TEST/K8S/KV/*" {
+  capabilities = ["read"]
+}
+path "int_ca/issue/server" {
+  capabilities = ["update"]
+}
+EOF
+
+vault write auth/kubernetes/role/app \
+  bound_service_account_names="*" \
+  bound_service_account_namespaces="app" \
+  policies="k8s" \
+  ttl="1h"

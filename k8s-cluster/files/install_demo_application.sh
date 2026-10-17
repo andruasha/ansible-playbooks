@@ -90,10 +90,24 @@ spec:
         app.kubernetes.io/name: $APPLICATION_NAME
       annotations:
         sidecar.istio.io/inject: "true"
-        sidecar.istio.io/proxyCPU: "50m"
-        sidecar.istio.io/proxyMemory: "100Mi"
-        sidecar.istio.io/proxyCPULimit: "50m"
-        sidecar.istio.io/proxyMemoryLimit: "100Mi"
+        sidecar.istio.io/proxyCPU: "10m"
+        sidecar.istio.io/proxyMemory: "10Mi"
+        sidecar.istio.io/proxyCPULimit: "500m"
+        sidecar.istio.io/proxyMemoryLimit: "512Mi"
+
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "app"
+        vault.hashicorp.com/agent-requests-cpu: "10m"
+        vault.hashicorp.com/agent-requests-memory: "10Mi"
+        vault.hashicorp.com/agent-limits-cpu: "500m"
+        vault.hashicorp.com/agent-limits-memory: "512Mi"
+
+        vault.hashicorp.com/agent-inject-secret-application.properties: "true"
+        vault.hashicorp.com/secret-volume-path-application.properties: "/app/keys"
+        vault.hashicorp.com/agent-inject-template-application.properties: |
+          {{- with secret "TEST/K8S/KV/DATABASE" -}}
+          password={{ .Data.password }}
+          {{- end }}
     spec:
       serviceAccount: "default"
       volumes:
@@ -144,11 +158,11 @@ spec:
             periodSeconds: 5
           resources:
             limits:
-              cpu: 50m
-              memory: 100Mi
+              cpu: 500m
+              memory: 512Mi
             requests:
-              cpu: 50m
-              memory: 100Mi
+              cpu: 10m
+              memory: 10Mi
           volumeMounts:
             - name: run-vol
               mountPath: /run
@@ -223,20 +237,18 @@ spec:
 EOF
 kubectl apply -f $BASE_DIRECTORY/manifests/application-ingress.yaml
 
-sudo tee $BASE_DIRECTORY/manifests/istio-certificates.yaml > /dev/null <<EOF
-apiVersion: v1
-kind: Secret
+sudo tee $BASE_DIRECTORY/manifests/istio-telemetry.yaml > /dev/null <<EOF
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
 metadata:
-  name: ingressgateway-$NAMESPACE_NAME
+  name: istio-logging
   namespace: $NAMESPACE_NAME
-type: kubernetes.io/tls
-data:
-  tls.crt: |
-    # base64
-  tls.key: |
-    # base64
+spec:
+  accessLogging:
+    - providers:
+      - name: Envoy
 EOF
-kubectl apply -f $BASE_DIRECTORY/manifests/istio-certificates.yaml
+kubectl apply -f $BASE_DIRECTORY/manifests/istio-telemetry.yaml
 
 sudo tee $BASE_DIRECTORY/manifests/istio-ingressgateway.yaml > /dev/null <<EOF
 kind: Deployment
@@ -275,24 +287,35 @@ spec:
         sidecar.istio.io/inject: 'true'
       annotations:
         inject.istio.io/templates: gateway
-        prometheus.io/path: /stats/prometheus
-        prometheus.io/port: '15020'
-        prometheus.io/scrape: 'true'
+        prometheus.io/scrape: 'false'
         sidecar.istio.io/inject: 'true'
+
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "app"
+        vault.hashicorp.com/agent-requests-cpu: "10m"
+        vault.hashicorp.com/agent-requests-memory: "10Mi"
+        vault.hashicorp.com/agent-limits-cpu: "500m"
+        vault.hashicorp.com/agent-limits-memory: "512Mi"
+
+        vault.hashicorp.com/agent-inject-secret-server.crt: "true"
+        vault.hashicorp.com/secret-volume-path-server.crt: "/vault/certs"
+        vault.hashicorp.com/agent-inject-template-server.crt: |
+          {{- with secret "int_ca/issue/server"
+              "common_name=$APPLICATION_NAME.$NAMESPACE_NAME.k8s.ru"
+              "ttl=365d" -}}
+          {{ .Data.certificate }}
+          {{ .Data.issuing_ca }}
+          {{- end -}}
+
+        vault.hashicorp.com/agent-inject-secret-server.key: "true"
+        vault.hashicorp.com/secret-volume-path-server.key: "/vault/certs"
+        vault.hashicorp.com/agent-inject-template-server.key: |
+          {{- with secret "int_ca/issue/server"
+              "common_name=$APPLICATION_NAME.$NAMESPACE_NAME.k8s.ru"
+              "ttl=365d" -}}
+          {{ .Data.private_key }}
+          {{- end -}}
     spec:
-# TODO !!!
-      volumes:
-        - name: tls-certificate
-          projected:
-            sources:
-              - secret:
-                  name: ingressgateway-$NAMESPACE_NAME
-                  items:
-                    - key: tls.crt
-                      path: server.crt
-                    - key: tls.key
-                      path: server.key
-# TODO !!!
       containers:
         - name: istio-proxy
           image: auto
@@ -305,14 +328,8 @@ spec:
               cpu: 500m
               memory: 200Mi
             requests:
-              cpu: 100m
-              memory: 100Mi
-# TODO !!!
-          volumeMounts:
-            - name: tls-certificate
-              mountPath: /vlt/istio/secrets-crt
-              readOnly: true
-# TODO !!!
+              cpu: 10m
+              memory: 10Mi
           terminationMessagePath: /dev/termination-log
           terminationMessagePolicy: File
           imagePullPolicy: Always
@@ -329,12 +346,7 @@ spec:
       dnsPolicy: ClusterFirst
       serviceAccountName: default
       serviceAccount: default
-      securityContext:
-        sysctls:
-          - name: net.ipv4.ip_unprivileged_port_start
-            value: '0'
-      schedulerName: default-scheduler
-  revisionHistoryLimit: 10
+  revisionHistoryLimit: 2
   progressDeadlineSeconds: 600
 EOF
 kubectl apply -f $BASE_DIRECTORY/manifests/istio-ingressgateway.yaml
@@ -378,8 +390,8 @@ spec:
         protocol: HTTPS
       tls:
         mode: SIMPLE
-        serverCertificate: /vlt/istio/secrets-crt/server.crt
-        privateKey: /vlt/istio/secrets-crt/server.key
+        serverCertificate: /vault/certs/server.crt
+        privateKey: /vault/certs/server.key
 EOF
 kubectl apply -f $BASE_DIRECTORY/manifests/istio-gateway.yaml
 

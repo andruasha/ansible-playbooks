@@ -8,6 +8,8 @@ sudo mkdir -p /etc/vault.d
 
 sudo mkdir -p /opt/vault/data
 
+sudo mkdir -p /opt/vault/logs
+
 sudo tee /etc/vault.d/vault.hcl > /dev/null <<'EOF'
 ui = true
 
@@ -19,6 +21,9 @@ listener "tcp" {
   address = "0.0.0.0:8200"
   tls_disable = 1
 }
+
+log_level = "debug"
+log_file = "/opt/vault/logs/vault.log"
 EOF
 
 sudo groupadd -r vault
