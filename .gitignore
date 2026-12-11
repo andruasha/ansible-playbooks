@@ -1,2 +1,4 @@
 .idea
 notes
+renders/**/*.yaml
+k8s-application-layer/renders/**/*.yaml
