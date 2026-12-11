@@ -1,7 +1,0 @@
----
-- name: Install k8s
-  hosts: cluster
-  become: yes
-  roles:
-    - role: k8s
-      tags: k8s
