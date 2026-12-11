@@ -105,6 +105,8 @@ spec:
               protocol: TCP
             - port: "443"
               protocol: TCP
+            - port: "6443"
+              protocol: TCP
             - port: "8308"
               protocol: TCP
             - port: "8443"
@@ -319,3 +321,48 @@ vault write auth/kubernetes/role/app \
   bound_service_account_namespaces="app" \
   policies="k8s" \
   ttl="1h"
+
+info "Генерирация манифестов для Continious Delivery"
+#=====
+cat <<EOF > $BASE_DIRECTORY/manifests/ContiniousDeliveryCredentials.yaml
+kind: ServiceAccount
+apiVersion: v1
+metadata:
+  name: continious-delivery-sa
+  namespace: app
+---
+kind: Secret
+apiVersion: v1
+type: kubernetes.io/service-account-token
+metadata:
+  name: continious-delivery-token
+  namespace: app
+  annotations:
+    kubernetes.io/service-account.name: "continious-delivery-sa"
+---
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: continious-delivery-rb
+subjects:
+  - kind: ServiceAccount
+    name: continious-delivery-sa
+    namespace: app
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+EOF
+#=====
+
+vault auth enable approle
+
+vault write auth/approle/role/continious-delivery-approle \
+    token_policies="k8s" \
+    token_ttl=1h \
+    token_max_ttl=4h \
+    secret_id_ttl=0 \
+    secret_id_num_uses=0
+
+vault read auth/approle/role/myapp-role/role-id
+vault write -f auth/approle/role/myapp-role/secret-id
