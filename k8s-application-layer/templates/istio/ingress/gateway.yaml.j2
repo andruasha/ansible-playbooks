@@ -1,0 +1,24 @@
+apiVersion: networking.istio.io/v1alpha3
+kind: Gateway
+metadata:
+  name: svc-https-gw-{{ k8s_namespace }}
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-ingress
+    resource-type: custom
+spec:
+  selector:
+    istio: ingressgateway-{{ k8s_namespace }}
+  servers:
+    - hosts:
+{% for endpoint in ingressgateway.endpoints %}
+        - {{ endpoint.domain }}
+{% endfor %}
+      port:
+        name: rest-8443
+        number: 8443
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        serverCertificate: /vault/certs/server.crt
+        privateKey: /vault/certs/server.key

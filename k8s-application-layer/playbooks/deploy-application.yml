@@ -1,0 +1,8 @@
+---
+- name: Deploy application on DC1
+  import_playbook: deploy-application-by-dc.yml
+  vars:
+    dc_group: dc1
+  when:
+    - '"dc1" in target_datacenters'
+    - 'instruction == "application_deploy"'

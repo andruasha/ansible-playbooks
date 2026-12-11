@@ -1,0 +1,8 @@
+---
+- name: Deploy istio on DC1
+  import_playbook: deploy-istio-by-dc.yml
+  vars:
+    dc_group: dc1
+  when:
+    - '"dc1" in target_datacenters'
+    - 'instruction == "istio_deploy"'

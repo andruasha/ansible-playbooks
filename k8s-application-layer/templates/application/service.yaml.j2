@@ -1,0 +1,19 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: {{ application_name }}
+  namespace: {{ k8s_namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ application_name }}
+    app.kubernetes.io/name: {{ application_name }}
+    resource-area: application-{{ application_name }}
+    resource-type: custom
+spec:
+  ports:
+    - name: tcp-8080
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  selector:
+    app.kubernetes.io/instance: {{ application_name }}
+    app.kubernetes.io/name: {{ application_name }}

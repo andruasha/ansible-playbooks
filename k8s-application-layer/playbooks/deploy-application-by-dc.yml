@@ -1,0 +1,27 @@
+---
+- hosts: "{{application_name}}:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: Delete application resources by label
+      import_role:
+        name: "../roles/delete-by-label"
+      vars:
+        resources:
+          - deployment
+          - service
+          - configmap
+        label: "resource-type=custom,resource-area=application-{{application_name}}"
+      run_once: yes
+      when: "'delete' in options"
+
+- hosts: "{{application_name}}:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: Deploy application
+      import_role:
+        name: "../roles/deploy-application"
+      when: "'install' in options"

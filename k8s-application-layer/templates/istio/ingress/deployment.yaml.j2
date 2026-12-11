@@ -1,0 +1,110 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: ingressgateway-{{ k8s_namespace }}
+  namespace: {{ k8s_namespace }}
+  labels:
+    app: ingressgateway-{{ k8s_namespace }}
+    app.kubernetes.io/instance: ingressgateway-{{ k8s_namespace }}
+    app.kubernetes.io/name: ingressgateway-{{ k8s_namespace }}
+    app.kubernetes.io/part-of: istio
+    istio: ingressgateway-{{ k8s_namespace }}
+    istio.io/dataplane-mode: none
+    resource-area: istio-ingress
+    resource-type: custom
+spec:
+  replicas: {{ ingressgateway.deployment.replicas }}
+  selector:
+    matchLabels:
+      app: ingressgateway-{{ k8s_namespace }}
+      istio: ingressgateway-{{ k8s_namespace }}
+  strategy:
+{% if ingressgateway.deployment.strategy.rolling %}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 50%
+{% else %}
+    type: Recreate
+{% endif %}
+  template:
+    metadata:
+      labels:
+        app: ingressgateway-{{ k8s_namespace }}
+        app.kubernetes.io/instance: ingressgateway-{{ k8s_namespace }}
+        app.kubernetes.io/name: ingressgateway-{{ k8s_namespace }}
+        app.kubernetes.io/part-of: istio
+        istio: ingressgateway-{{ k8s_namespace }}
+        istio.io/dataplane-mode: none
+        istio.io/rev: default
+        sidecar.istio.io/inject: 'true'
+      annotations:
+        inject.istio.io/templates: gateway
+        prometheus.io/scrape: 'false'
+        sidecar.istio.io/inject: 'true'
+
+{% if ingressgateway.deployment.vault.injector is defined %}
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: {{ k8s_namespace }}
+        vault.hashicorp.com/agent-requests-cpu: {{ ingressgateway.deployment.vault.injector.resources.requests.cpu }}
+        vault.hashicorp.com/agent-requests-memory: {{ ingressgateway.deployment.vault.injector.resources.requests.memory }}
+        vault.hashicorp.com/agent-limits-cpu: {{ ingressgateway.deployment.vault.injector.resources.limits.cpu }}
+        vault.hashicorp.com/agent-limits-memory: {{ ingressgateway.deployment.vault.injector.resources.limits.memory }}
+
+{% for certificate in ingressgateway.deployment.vault.injector.pki %}
+        vault.hashicorp.com/agent-inject-secret-{{ certificate.name }}.crt: "true"
+        vault.hashicorp.com/secret-volume-path-{{ certificate.name }}.crt: "{{ certificate.mount_path }}"
+        vault.hashicorp.com/agent-inject-template-{{ certificate.name }}.crt: |
+          {% raw %}{{- with secret "{% endraw %}{{ certificate.engine }}/{{ certificate.method }}/{{ certificate.role }}{% raw %}"
+          "common_name={% endraw %}{{ certificate.common_name }}{% raw %}"
+          "alt_names={% endraw %}{{ ingressgateway.endpoints | map(attribute='domain') | join(',') }}{% raw %}"
+          "ttl={% endraw %}{{ certificate.ttl }}{% raw %}" -}}
+          {{ .Data.certificate }}
+          {{ .Data.issuing_ca }}
+          {{- end -}}{% endraw %}
+
+        vault.hashicorp.com/agent-inject-secret-{{ certificate.name }}.key: "true"
+        vault.hashicorp.com/secret-volume-path-{{ certificate.name }}.key: "{{ certificate.mount_path }}"
+        vault.hashicorp.com/agent-inject-template-{{ certificate.name }}.key: |
+          {% raw %}{{- with secret "{% endraw %}{{ certificate.engine }}/{{ certificate.method }}/{{ certificate.role }}{% raw %}"
+          "common_name={% endraw %}{{ certificate.common_name }}{% raw %}"
+          "alt_names={% endraw %}{{ ingressgateway.endpoints | map(attribute='domain') | join(',') }}{% raw %}"
+          "ttl={% endraw %}{{ certificate.ttl }}{% raw %}" -}}
+          {{ .Data.private_key }}
+          {{- end -}}{% endraw %}
+{% endfor %}
+{%endif%}
+
+    spec:
+      containers:
+        - name: istio-proxy
+          image: auto
+          ports:
+            - containerPort: 8443
+              name: https
+              protocol: TCP
+          resources:
+            limits:
+              cpu: {{ ingressgateway.deployment.resources.limits.cpu }}
+              memory: {{ ingressgateway.deployment.resources.limits.memory }}
+            requests:
+              cpu: {{ ingressgateway.deployment.resources.requests.cpu }}
+              memory: {{ ingressgateway.deployment.resources.requests.memory }}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          imagePullPolicy: Always
+          securityContext:
+            capabilities:
+              drop:
+                - ALL
+            privileged: false
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+      dnsPolicy: ClusterFirst
+      serviceAccountName: default
+      serviceAccount: default
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: 600

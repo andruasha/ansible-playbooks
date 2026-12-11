@@ -1,0 +1,88 @@
+---
+- hosts: "ingress:&{{dc_group}}:egress:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: "Deploy common service mesh configuration"
+      include_role:
+        name: "../roles/deploy-istio-common"
+      run_once: yes
+      when: "'install' in options"
+
+- hosts: "ingress:&{{dc_group}}:egress:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: Delete custom Istio common resources by label
+      import_role:
+        name: "../roles/delete-by-label"
+      vars:
+        resources:
+          - telemetry
+        label: "resource-type=custom,resource-area=istio-common"
+      run_once: yes
+      when: "'delete' in options"
+
+- hosts: "ingress:&{{dc_group}}:egress:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: Delete custom Istio ingress resources by label
+      import_role:
+        name: "../roles/delete-by-label"
+      vars:
+        resources:
+          - deployment
+          - service
+          - ingress
+          - gateway
+          - virtualservice
+          - destinationrule
+        label: "resource-type=custom,resource-area=istio-ingress"
+      run_once: yes
+      when: "'delete' in options"
+
+- hosts: "ingress:&{{dc_group}}:egress:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: Delete custom Istio egress resources by label
+      import_role:
+        name: "../roles/delete-by-label"
+      vars:
+        resources:
+          - deployment
+          - service
+          - gateway
+          - virtualservice
+          - serviceentry
+          - destinationrule
+        label: "resource-type=custom,resource-area=istio-egress"
+      run_once: yes
+      when: "'delete' in options"
+
+- hosts: "ingress:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: "Deploy ingress service mesh configuration"
+      include_role:
+        name: "../roles/deploy-istio-ingress"
+      run_once: yes
+      when: "'install' in options"
+
+- hosts: "egress:&{{dc_group}}"
+  max_fail_percentage: 0
+  any_errors_fatal: yes
+  gather_facts: no
+  tasks:
+    - name: "Deploy egress service mesh configuration"
+      include_role:
+        name: "../roles/deploy-istio-egress"
+      run_once: yes
+      when: "'install' in options"

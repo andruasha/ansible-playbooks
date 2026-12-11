@@ -1,0 +1,43 @@
+---
+- name: Clear renders directory
+  shell: "rm -rf ../renders/istio/ingress/*.yaml"
+
+- name: Create subdirectories
+  file:
+    path: "../renders/istio/ingress"
+    state: directory
+    recurse: true
+    mode: '0755'
+
+- name: Generate Istio ingressgateway Deployment manifest
+  template:
+    src: ../templates/istio/ingress/deployment.yaml.j2
+    dest: ../renders/istio/ingress/deployment.yaml
+
+- name: Generate Istio ingress Service manifest
+  template:
+    src: ../templates/istio/ingress/service.yaml.j2
+    dest: ../renders/istio/ingress/service.yaml
+
+- name: Generate Istio ingress Ingress manifest
+  template:
+    src: ../templates/istio/ingress/ingress.yaml.j2
+    dest: ../renders/istio/ingress/ingress.yaml
+
+- name: Generate Istio ingress Gateway manifest
+  template:
+    src: ../templates/istio/ingress/gateway.yaml.j2
+    dest: ../renders/istio/ingress/gateway.yaml
+
+- name: Generate Istio ingress VirtualService manifest
+  template:
+    src: ../templates/istio/ingress/virtualservice.yaml.j2
+    dest: ../renders/istio/ingress/virtualservice.yaml
+
+- name: Generate Istio ingress DestinationRule manifest
+  template:
+    src: ../templates/istio/ingress/destinationrule.yaml.j2
+    dest: ../renders/istio/ingress/destinationrule.yaml
+
+- name: Apply Istio ingress manifests
+  shell: "{{ kctl }} apply -f ../renders/istio/ingress"

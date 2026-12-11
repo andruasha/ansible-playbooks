@@ -1,0 +1,54 @@
+application:
+  deployment:
+    # vault:
+    #   injector:
+    #     resources:
+    #       requests:
+    #         cpu: "10m"
+    #         memory: "10Mi"
+    #       limits:
+    #         cpu: "500m"
+    #         memory: "100Mi"
+    #     kv:
+    #       TODO
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "10Mi"
+      limits:
+        cpu: "500m"
+        memory: "100Mi"
+    replicas: 1
+    strategy:
+      rolling: true
+    image: "docker.io/library/nginx:1.29.6"
+
+  configmap: |
+    nginx.conf: |
+      user nginx;
+      worker_processes auto;
+      pid /run/nginx.pid;
+      error_log /var/log/nginx/error.log;
+      include /etc/nginx/modules-enabled/*.conf;
+  
+      events {
+          worker_connections 1024;
+      }
+  
+      http {
+          server {
+              listen 8080;
+  
+              location /actuator/health {
+                  return 200 '/actuator/health';
+              }
+  
+              location /actuator/health/liveness {
+                  return 200 '/actuator/health/liveness';
+              }
+  
+              location /integration/api/user {
+                  return 200 '/integration/api/user';
+              }
+          }
+      }

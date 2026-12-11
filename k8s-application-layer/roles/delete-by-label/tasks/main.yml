@@ -1,0 +1,21 @@
+---
+- name: Get resources by label
+  shell: "{{ kctl }} get {{ resource }} -l {{ label }} -n {{ k8s_namespace }} -o name"
+  register: resources_to_delete
+  loop: "{{ resources }}"
+  loop_control:
+    loop_var: resource
+  changed_when: false
+
+- name: Display resources to be deleted
+  debug:
+    msg: "{{ item.stdout_lines }}"
+  loop: "{{ resources_to_delete.results }}"
+  loop_control:
+    label: "{{ item.resource }}"
+
+- name: Delete resources by label
+  shell: "{{ kctl }} delete {{ resource }} -l {{ label }} -n {{ k8s_namespace }}"
+  loop: "{{ resources }}"
+  loop_control:
+    loop_var: resource

@@ -1,0 +1,143 @@
+{% if egressgateway.traffic_rules.http_to_https is defined %}
+{% for rule in egressgateway.traffic_rules.http_to_https %}
+---
+kind: DestinationRule
+apiVersion: networking.istio.io/v1beta1
+metadata:
+  name: egress-mtls-between-sidecars-dr
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  host: egressgateway-{{ k8s_namespace }}
+  subsets:
+    - name: egress-{{ rule.name }}-mtls-subset
+      trafficPolicy:
+        loadBalancer:
+          simple: LEAST_CONN
+        portLevelSettings:
+          - port:
+              number: {{ rule.fake_egress_port }}
+            tls:
+              mode: ISTIO_MUTUAL
+              sni: {{ rule.address }}
+---
+kind: VirtualService
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-http-to-https-{{ rule.name }}-vs
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  gateways:
+    - egress-http-to-https-{{ rule.name }}-gw
+    - mesh
+  hosts:
+    - {{ rule.address }}
+  http:
+    - match:
+        - gateways:
+            - mesh
+          port: {{ rule.port_inside_pod }}
+      rewrite:
+        authority: {{ rule.address }}
+      route:
+        - destination:
+            host: egressgateway-{{ k8s_namespace }}
+            port:
+              number: {{ rule.fake_egress_port }}
+            subset: egress-{{ rule.name }}-mtls-subset
+          weight: 100
+    - match:
+        - gateways:
+            - egress-http-to-https-{{ rule.name }}-gw
+          port: {{ rule.fake_egress_port }}
+      rewrite:
+        authority: {{ rule.address }}
+      route:
+        - destination:
+            host: {{ rule.address }}
+            port:
+              number: {{ rule.target_port }}
+          weight: 100
+---
+kind: ServiceEntry
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-http-to-https-{{ rule.name }}-se
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  hosts:
+    - {{ rule.address }}
+  location: MESH_EXTERNAL
+  endpoints:
+    - address: {{ rule.address }}.
+  ports:
+    - name: http-{{ rule.port_inside_pod }}
+      number: {{ rule.port_inside_pod }}
+      protocol: HTTP
+    - name: https-{{ rule.target_port }}
+      number: {{ rule.target_port }}
+      protocol: HTTPS
+  resolution: DNS
+---
+kind: Gateway
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-http-to-https-{{ rule.name }}-gw
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  selector:
+    istio: egressgateway-{{ k8s_namespace }}
+  servers:
+    - hosts:
+        - {{ rule.address }}
+      port:
+        name: https-{{ rule.fake_egress_port }}
+        number: {{ rule.fake_egress_port }}
+        protocol: HTTPS
+      tls:
+        mode: ISTIO_MUTUAL
+---
+kind: DestinationRule
+apiVersion: networking.istio.io/v1beta1
+metadata:
+  name: egress-http-to-https-{{ rule.name }}-dr
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  host: {{ rule.address }}
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    portLevelSettings:
+      - port:
+          number: {{ rule.target_port }}
+        tls:
+          mode: SIMPLE
+          sni: {{ rule.address }}
+  workloadSelector:
+    matchLabels:
+      app: egressgateway-{{ k8s_namespace }}
+      istio: egressgateway-{{ k8s_namespace }}
+{% endfor %}
+{% endif %}

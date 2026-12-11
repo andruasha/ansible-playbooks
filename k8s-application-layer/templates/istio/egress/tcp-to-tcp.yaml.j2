@@ -1,0 +1,92 @@
+{% if egressgateway.traffic_rules.tcp_to_tcp is defined %}
+{% for rule in egressgateway.traffic_rules.tcp_to_tcp %}
+---
+kind: Gateway
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-tcp-to-tcp-{{ rule.name }}-gw
+  namespace: app
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  selector:
+    istio: egressgateway-app
+  servers:
+    - hosts:
+        - {{ rule.address }}
+      port:
+        name: tls-{{ rule.fake_egress_port }}
+        number: {{ rule.fake_egress_port }}
+        protocol: TLS
+      tls:
+        mode: PASSTHROUGH
+---
+kind: VirtualService
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-tcp-to-tcp-{{ rule.name }}-vs
+  namespace: app
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  gateways:
+    - egress-tcp-to-tcp-{{ rule.name }}-gw
+    - mesh
+  hosts:
+    - {{ rule.address }}
+  tls:
+    - match:
+        - gateways:
+            - mesh
+          port: {{ rule.port_inside_pod }}
+          sniHosts:
+            - {{ rule.address }}
+      route:
+        - destination:
+            host: egressgateway-app
+            port:
+              number: {{ rule.fake_egress_port }}
+    - match:
+        - gateways:
+            - egress-tcp-to-tcp-{{ rule.name }}-gw
+          port: {{ rule.fake_egress_port }}
+          sniHosts:
+            - {{ rule.address }}
+      route:
+        - destination:
+            host: {{ rule.address }}
+            port:
+              number: {{ rule.target_port }}
+---
+kind: ServiceEntry
+apiVersion: networking.istio.io/v1alpha3
+metadata:
+  name: egress-tcp-to-tcp-{{ rule.name }}-se
+  namespace: app
+  labels:
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  hosts:
+    - {{ rule.address }}
+  location: MESH_EXTERNAL
+  endpoints:
+    - address: {{ rule.address }}.
+  ports:
+    - name: tcp-{{ rule.target_port }}
+      number: {{ rule.target_port }}
+      protocol: TLS
+{% if rule.port_inside_pod is defined and rule.port_inside_pod != rule.target_port %}
+    - name: tcp-{{ rule.port_inside_pod }}
+      number: {{ rule.port_inside_pod }}
+      protocol: TLS
+{% endif %}
+  resolution: DNS
+{% endfor %}
+{% endif %}

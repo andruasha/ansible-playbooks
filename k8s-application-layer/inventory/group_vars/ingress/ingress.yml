@@ -1,0 +1,35 @@
+ingressgateway:
+  deployment:
+    vault:
+      injector:
+        resources:
+          requests:
+            cpu: "10m"
+            memory: "10Mi"
+          limits:
+            cpu: "500m"
+            memory: "100Mi"
+        pki:
+          - name: "server"
+            engine: "int_ca"
+            method: "issue"
+            role: "server"
+            common_name: "syngx.app.k8s.ru"
+            ttl: "365d"
+            mount_path: "/vault/certs"
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "10Mi"
+      limits:
+        cpu: "500m"
+        memory: "100Mi"
+    replicas: 1
+    strategy:
+      rolling: true
+
+  endpoints:
+    - name: syngx
+      domain: syngx.app.k8s.ru
+      path: /app/syngx
+      destination_service: syngx

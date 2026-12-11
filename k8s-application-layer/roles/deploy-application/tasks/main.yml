@@ -1,0 +1,28 @@
+---
+- name: Clear renders directory
+  shell: "rm -rf ../renders/application/*.yaml"
+
+- name: Create subdirectories
+  file:
+    path: "../renders/application"
+    state: directory
+    recurse: true
+    mode: '0755'
+
+- name: Generate application {{ application_name }} ConfigMap manifest
+  template:
+    src: ../templates/application/configmap.yaml.j2
+    dest: ../renders/application/configmap.yaml
+
+- name: Generate application {{ application_name }} Deployment manifest
+  template:
+    src: ../templates/application/deployment.yaml.j2
+    dest: ../renders/application/deployment.yaml
+
+- name: Generate application {{ application_name }} Service manifest
+  template:
+    src: ../templates/application/service.yaml.j2
+    dest: ../renders/application/service.yaml
+
+- name: Apply application manifests
+  shell: "{{ kctl }} apply -f ../renders/application"

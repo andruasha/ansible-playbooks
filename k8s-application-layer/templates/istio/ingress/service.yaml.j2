@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingressgateway-{{ k8s_namespace }}
+  namespace: {{ k8s_namespace }}
+  labels:
+    app: ingressgateway-{{ k8s_namespace }}
+    istio: ingressgateway-{{ k8s_namespace }}
+    resource-area: istio-ingress
+    resource-type: custom
+spec:
+  ports:
+    - name: rest-8443
+      port: 8443
+      targetPort: 8443
+      protocol: TCP
+  selector:
+    app: ingressgateway-{{ k8s_namespace }}
+    istio: ingressgateway-{{ k8s_namespace }}

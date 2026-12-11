@@ -1,0 +1,33 @@
+---
+- name: Clear renders directory
+  shell: "rm -rf ../renders/istio/egress/*.yaml"
+
+- name: Create subdirectories
+  file:
+    path: "../renders/istio/egress"
+    state: directory
+    recurse: true
+    mode: '0755'
+
+- name: Generate Istio egress Deployment manifest
+  template:
+    src: ../templates/istio/egress/deployment.yaml.j2
+    dest: ../renders/istio/egress/deployment.yaml
+
+- name: Generate Istio egress Service manifest
+  template:
+    src: ../templates/istio/egress/service.yaml.j2
+    dest: ../renders/istio/egress/service.yaml
+
+- name: Generate Istio egress http-to-https traffic rules manifest
+  template:
+    src: ../templates/istio/egress/http-to-https.yaml.j2
+    dest: ../renders/istio/egress/http-to-https.yaml
+
+- name: Generate Istio egress tcp-to-tcp traffic rules manifest
+  template:
+    src: ../templates/istio/egress/tcp-to-tcp.yaml.j2
+    dest: ../renders/istio/egress/tcp-to-tcp.yaml
+
+- name: Apply Istio egress manifests
+  shell: "{{ kctl }} apply -f ../renders/istio/egress"

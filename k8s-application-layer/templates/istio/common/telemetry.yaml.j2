@@ -1,0 +1,12 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: istio-logging
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-common
+    resource-type: custom
+spec:
+  accessLogging:
+    - providers:
+      - name: Envoy

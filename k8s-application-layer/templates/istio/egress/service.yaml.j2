@@ -1,0 +1,32 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: egressgateway-{{ k8s_namespace }}
+  namespace: {{ k8s_namespace }}
+  labels:
+    app: egressgateway-{{ k8s_namespace }}
+    istio: egressgateway-{{ k8s_namespace }}
+    resource-area: istio-egress
+    resource-type: custom
+spec:
+  ports:
+{% if egressgateway.traffic_rules.http_to_https is defined %}
+{% for rule in egressgateway.traffic_rules.http_to_https %}
+    - name: https-{{ rule.fake_egress_port }}
+      protocol: TCP
+      port: {{ rule.fake_egress_port }}
+      targetPort: {{ rule.fake_egress_port }}
+{% endfor %}
+{% endif %}
+{% if egressgateway.traffic_rules.tcp_to_tcp is defined %}
+{% for rule in egressgateway.traffic_rules.tcp_to_tcp %}
+    - name: tcp-{{ rule.fake_egress_port }}
+      protocol: TCP
+      port: {{ rule.fake_egress_port }}
+      targetPort: {{ rule.fake_egress_port }}
+{% endfor %}
+{% endif %}
+  selector:
+    app: egressgateway-{{ k8s_namespace }}
+    istio: egressgateway-{{ k8s_namespace }}
+  type: ClusterIP

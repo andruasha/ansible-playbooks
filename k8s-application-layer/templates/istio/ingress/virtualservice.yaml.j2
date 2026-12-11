@@ -1,0 +1,35 @@
+{% for endpoint in ingressgateway.endpoints %}
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: VirtualService
+metadata:
+  name: ingress-{{ endpoint.name }}-vs
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-ingress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  gateways:
+    - svc-https-gw-{{ k8s_namespace }}
+  hosts:
+    - {{ endpoint.domain }}
+  http:
+    - headers:
+        request:
+          remove:
+            - X-Forwarded-For
+            - X-Forwarded-Client-Cert
+            - x-envoy-peer-metadata
+      match:
+        - uri:
+            prefix: {{ endpoint.path }}
+      rewrite:
+        uri: /
+      route:
+        - destination:
+            host: {{ endpoint.destination_service }}
+            port:
+              number: 8080
+{% endfor %}

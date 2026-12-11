@@ -1,0 +1,44 @@
+egressgateway:
+  deployment:
+    vault:
+      # injector:
+      #   resources:
+      #     requests:
+      #       cpu: "10m"
+      #       memory: "10Mi"
+      #     limits:
+      #       cpu: "500m"
+      #       memory: "100Mi"
+      #   pki:
+      #     - name: "client"
+      #       engine: "int_ca"
+      #       method: "issue"
+      #       role: "client"
+      #       common_name: "syngx.app.k8s.ru"
+      #       ttl: "365d"
+      #       mount_path: "/vault/certs"
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "10Mi"
+      limits:
+        cpu: "500m"
+        memory: "100Mi"
+    replicas: 1
+    strategy:
+      rolling: true
+
+  traffic_rules:
+    http_to_https:
+      - name: ifconfig
+        address: ifconfig.me
+        port_inside_pod: 80
+        fake_egress_port: 2100
+        target_port: 443
+
+    tcp_to_tcp:
+      - name: vault
+        address: vault.k8s.ru
+        port_inside_pod: 8200
+        fake_egress_port: 3100
+        target_port: 8200

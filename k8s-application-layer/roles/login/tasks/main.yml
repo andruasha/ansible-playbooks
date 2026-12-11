@@ -1,0 +1,33 @@
+---
+- name: Get ServiceAccount token from Vault
+  block:
+    - name: Login to Vault
+      uri:
+        url: "{{ vault_address }}/v1/auth/approle/login"
+        method: POST
+        body_format: json
+        body:
+          role_id: "{{ vault_role_id }}"
+          secret_id: "{{ vault_secret_id }}"
+        validate_certs: false
+        status_code: 200
+      register: vault_login
+      no_log: true
+
+    - name: Get Kubernetes token from Vault
+      uri:
+        url: "{{ vault_address }}/v1/{{ vault_path_to_k8s_token }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_login.json.auth.client_token }}"
+        validate_certs: false
+        status_code: 200
+      register: vault_response
+      no_log: true
+
+    - name: Save Kubernetes token
+      set_fact:
+        k8s_token: "{{ vault_response.json.data.token }}"
+      no_log: true
+
+  when: k8s_token is not defined

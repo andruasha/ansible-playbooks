@@ -1,0 +1,19 @@
+[local]
+localhost ansible_connection=local
+
+[dc1:children]
+k8s-cluster-main
+
+[k8s-cluster-main]
+main-ingress ansible_connection=local
+main-egress ansible_connection=local
+main-syngx ansible_connection=local
+
+[ingress]
+main-ingress
+
+[egress]
+main-egress
+
+[syngx]
+main-syngx

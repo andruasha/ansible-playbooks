@@ -1,0 +1,20 @@
+apiVersion: networking.istio.io/v1alpha3
+kind: DestinationRule
+metadata:
+  name: svc-https-mtls-before-ingress-dr
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: istio-ingress
+    resource-type: custom
+spec:
+  exportTo:
+    - .
+  host: ingressgateway-{{ k8s_namespace }}
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    portLevelSettings:
+      - port:
+          number: 8080
+        tls:
+          mode: SIMPLE
