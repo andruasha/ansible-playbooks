@@ -1,0 +1,22 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata:
+  name: ext-to-ingressgateway-{{ k8s_namespace }}-tlsr
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: envoy-ingress
+    resource-type: custom
+spec:
+  parentRefs:
+    - name: ext-to-ingressgateway-{{ k8s_namespace }}-gw
+      sectionName: tls-passthrough
+  hostnames:
+{% for endpoint in ingressgateway.endpoints %}
+    - {{ endpoint.domain }}
+{% endfor %}
+  rules:
+    - backendRefs:
+        - name: ingressgateway-{{ k8s_namespace }}
+          port: 8443
+          weight: 1

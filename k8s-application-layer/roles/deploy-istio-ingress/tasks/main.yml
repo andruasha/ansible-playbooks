@@ -19,15 +19,20 @@
     src: ../templates/istio/ingress/service.yaml.j2
     dest: ../renders/istio/ingress/service.yaml
 
-- name: Generate Istio ingress Ingress manifest
+- name: Generate Envoy Gateway manifest
   template:
-    src: ../templates/istio/ingress/ingress.yaml.j2
-    dest: ../renders/istio/ingress/ingress.yaml
+    src: ../templates/istio/ingress/envoy-gateway.yaml.j2
+    dest: ../renders/istio/ingress/envoy-gateway.yaml
+
+- name: Generate Envoy TLSRoute manifest
+  template:
+    src: ../templates/istio/ingress/tlsroute.yaml.j2
+    dest: ../renders/istio/ingress/tlsroute.yaml
 
 - name: Generate Istio ingress Gateway manifest
   template:
-    src: ../templates/istio/ingress/gateway.yaml.j2
-    dest: ../renders/istio/ingress/gateway.yaml
+    src: ../templates/istio/ingress/istio-gateway.yaml.j2
+    dest: ../renders/istio/ingress/istio-gateway.yaml
 
 - name: Generate Istio ingress VirtualService manifest
   template:

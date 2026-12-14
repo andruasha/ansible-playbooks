@@ -14,16 +14,15 @@ MASTER_IP=192.168.122.10
 POD_NETWORK_CIDR=10.0.0.0/16
 BASE_DIRECTORY=/home/tuz/k8s
 CILIUM_VERSION=1.18.8
-INGRESS_NGINX_VERSION=1.15.1
+ENVOY_GATEWAY_VERSION=1.10.1
 ISTIO_VERSION=1.31.1
 VAULT_INJECTOR_VERSION=0.34.1
 #####################
 
 
-info "Добавление Helm репозиториев cilium, ingress-nginx, istio"
+info "Добавление Helm репозиториев cilium, istio"
 #=====
 helm repo add cilium https://helm.cilium.io
-helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
 helm repo add istio https://blob.istio.io/istio-release/charts
 helm repo add hashicorp https://helm.releases.hashicorp.com
 helm repo update
@@ -123,50 +122,65 @@ info "Ожидание применения правил host-firewall..."
 sleep 10
 #=====
 
-info "Генерация конфигурации для helm чарта ingress-nginx"
+info "Установка Helm чарта envoy-gateway"
 #=====
-cat <<EOF > $BASE_DIRECTORY/helm/ingress.yaml
-controller:
-  kind: DaemonSet
-  service:
-    type: NodePort
-    nodePorts:
-      http: 30080
-      https: 30443
-  hostNetwork: false
-  dnsPolicy: ClusterFirst
-  admissionWebhooks:
-    enabled: true
-  metrics:
-    enabled: true
-  config:
-    use-forwarded-headers: "true"
-    compute-full-forwarded-for: "true"
-  updateStrategy:
-    type: RollingUpdate
-  tolerations:
-    - operator: Exists
-  nodeSelector:
-    kubernetes.io/os: linux
-  enableCustomResources: true
+helm install eg \
+  oci://docker.io/envoyproxy/gateway-helm \
+  --version $ENVOY_GATEWAY_VERSION \
+  -n envoy-gateway-system \
+  --create-namespace
+#=====
+
+info "Ожидание пока все поды в неймспейсе envoy-gateway-system не будут в состоянии ready..."
+#=====
+kubectl wait --for=condition=ready pod \
+  --namespace envoy-gateway-system \
+  --all \
+  --timeout=300s
+#=====
+
+info "Генерирация манифестов GatewayClass и EnvoyProxy"
+#=====
+cat <<EOF > $BASE_DIRECTORY/manifests/envoy-gateway.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: eg-nodeport
+    namespace: envoy-gateway-system
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: eg-nodeport
+  namespace: envoy-gateway-system
+spec:
+  mergeGateways: true
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: NodePort
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - port: 443
+                  nodePort: 30443
 EOF
 #=====
 
-info "Установка Helm чарта ingress-nginx"
+info "Применение манифеста $BASE_DIRECTORY/manifests/envoy-gateway.yaml"
 #=====
-helm install ingress-nginx ingress-nginx/ingress-nginx \
-  --version $INGRESS_NGINX_VERSION \
-  --namespace ingress-nginx \
-  --create-namespace \
-  -f $BASE_DIRECTORY/helm/ingress.yaml
-#=====
-
-info "Ожидание пока все поды в неймспейсе ingress-nginx не будут в состоянии ready..."
-#=====
-kubectl wait --for=condition=ready pod \
-  --namespace ingress-nginx \
-  --all \
-  --timeout=300s
+kubectl apply -f $BASE_DIRECTORY/manifests/envoy-gateway.yaml
+info "Ожидание применения правил envoy-gateway"
+sleep 10
 #=====
 
 info "Установка nginx"
