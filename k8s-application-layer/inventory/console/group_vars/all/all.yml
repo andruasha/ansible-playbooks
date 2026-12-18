@@ -1,0 +1,15 @@
+k8s_namespace: "console"
+
+istio:
+  enabled: false
+
+vault_address: "https://vault.k8s.ru:8200"
+vault_path_to_k8s_token: "TEST/K8S/KV/K8S"
+
+kctl: >-
+  kubectl --token={{ k8s_token }}
+  --server={{ cluster.api_address }}
+  --insecure-skip-tls-verify=true
+  --namespace={{ k8s_namespace }}
+
+application_name: console

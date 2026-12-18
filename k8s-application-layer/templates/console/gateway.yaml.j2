@@ -1,0 +1,24 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ext-to-{{ application_name }}-gw
+  namespace: {{ k8s_namespace }}
+  labels:
+    resource-area: envoy-ingress
+    resource-type: custom
+spec:
+  gatewayClassName: eg
+  listeners:
+    - name: tls-passthrough
+      hostname: {{ application_name }}.k8s.ru
+      protocol: TLS
+      port: 443
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        namespaces:
+          from: Same
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: TLSRoute

@@ -1,0 +1,8 @@
+---
+- name: Deploy console on DC1
+  import_playbook: deploy-console-by-dc.yml
+  vars:
+    dc_group: dc1
+  when:
+    - '"dc1" in target_datacenters'
+    - 'instruction == "console_deploy"'

@@ -1,0 +1,63 @@
+console:
+  deployment:
+    vault:
+      injector:
+        resources:
+          requests:
+            cpu: "10m"
+            memory: "10Mi"
+          limits:
+            cpu: "500m"
+            memory: "100Mi"
+        pki:
+          - name: "server"
+            engine: "int_ca"
+            method: "issue"
+            role: "server"
+            common_name: "console.k8s.ru"
+            ttl: "365d"
+            mount_path: "/vault/certs"
+        kv:
+          - mount_file_name: "oidc-client-secret"
+            mount_path: "/vault/secrets"
+            vault_path: "TEST/K8S/KV/K8S"
+            vault_key: "oidc-client-secret"
+
+          - mount_file_name: "cookie-encryption-key"
+            mount_path: "/vault/secrets"
+            vault_path: "TEST/K8S/KV/K8S"
+            vault_key: "cookie-encryption-key"
+            base64: true
+
+          - mount_file_name: "cookie-authentication-key"
+            mount_path: "/vault/secrets"
+            vault_path: "TEST/K8S/KV/K8S"
+            vault_key: "cookie-authentication-key"
+            base64: true
+
+          - mount_file_name: "ca.crt"
+            mount_path: "/vault/certs"
+            vault_path: "TEST/K8S/KV/K8S"
+            vault_key: "ca"
+
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "10Mi"
+      limits:
+        cpu: "500m"
+        memory: "500Mi"
+    replicas: 1
+    strategy:
+      rolling: true
+    image: "quay.io/openshift/origin-console:5.1.0"
+    args:
+      base_address: "https://console.k8s.ru"
+      tls_cert_file: "/vault/certs/server.crt"
+      tls_key_file: "/vault/certs/server.key"
+      oidc_issuer_url: "https://keycloak.k8s.ru:8443/realms/kubernetes"
+      oidc_client_id: "kubernetes"
+      oidc_client_secret_file: "/vault/secrets/oidc-client-secret"
+      cookie_encryption_key_file: "/vault/secrets/cookie-encryption-key"
+      cookie_authentication_key_file: "/vault/secrets/cookie-authentication-key"
+      oidc_ca_file: "/vault/certs/ca.crt"

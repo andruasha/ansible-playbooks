@@ -1,0 +1,49 @@
+# source: https://habr.com/ru/articles/850864/
+---
+- name: Clear renders directory
+  shell: 'rm -rf ../renders/console/*.yaml'
+
+- name: Create subdirectories
+  file:
+    path: '../renders/console'
+    state: 'directory'
+    recurse: 'true'
+    mode: '0755'
+
+- name: Generate console Namespace manifest
+  template:
+    src: '../templates/base/namespace.yaml.j2'
+    dest: '../renders/console/namespace.yaml'
+
+- name: Generate console ServiceAccount manifest
+  template:
+    src: '../templates/console/serviceaccount.yaml.j2'
+    dest: '../renders/console/serviceaccount.yaml'
+
+- name: Generate console ClusterRoleBinding manifest
+  template:
+    src: '../templates/console/clusterrolebinding.yaml.j2'
+    dest: '../renders/console/clusterrolebinding.yaml'
+
+- name: Generate console Deployment manifest
+  template:
+    src: '../templates/console/deployment.yaml.j2'
+    dest: '../renders/console/deployment.yaml'
+
+- name: Generate console Service manifest
+  template:
+    src: '../templates/console/service.yaml.j2'
+    dest: '../renders/console/service.yaml'
+
+- name: Generate console Gateway manifest
+  template:
+    src: '../templates/console/gateway.yaml.j2'
+    dest: '../renders/console/gateway.yaml'
+
+- name: Generate console TLSRoute manifest
+  template:
+    src: '../templates/console/tlsroute.yaml.j2'
+    dest: '../renders/console/tlsroute.yaml'
+
+- name: Apply application manifests
+  shell: "{{ kctl }} apply -f ../renders/console"

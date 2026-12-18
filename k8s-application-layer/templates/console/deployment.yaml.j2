@@ -1,0 +1,146 @@
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: {{ application_name }}
+  namespace: {{ k8s_namespace }}
+  labels:
+    app: {{ application_name }}
+    component: ui
+spec:
+  replicas: {{ console.deployment.replicas }}
+  selector:
+    matchLabels:
+      app: {{ application_name }}
+      component: ui
+  template:
+    metadata:
+      name: {{ application_name }}
+      creationTimestamp: null
+      labels:
+        app: {{ application_name }}
+        component: ui
+      annotations:
+{% if console.deployment.vault.injector is defined %}
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: {{ k8s_namespace }}
+        vault.hashicorp.com/agent-requests-cpu: {{ console.deployment.vault.injector.resources.requests.cpu }}
+        vault.hashicorp.com/agent-requests-memory: {{ console.deployment.vault.injector.resources.requests.memory }}
+        vault.hashicorp.com/agent-limits-cpu: {{ console.deployment.vault.injector.resources.limits.cpu }}
+        vault.hashicorp.com/agent-limits-memory: {{ console.deployment.vault.injector.resources.limits.memory }}
+{% if console.deployment.vault.injector.pki is defined %}
+{% for certificate in console.deployment.vault.injector.pki %}
+        vault.hashicorp.com/agent-inject-secret-{{ certificate.name }}.crt: "true"
+        vault.hashicorp.com/secret-volume-path-{{ certificate.name }}.crt: "{{ certificate.mount_path }}"
+        vault.hashicorp.com/agent-inject-template-{{ certificate.name }}.crt: |
+          {% raw %}{{- with secret "{% endraw %}{{ certificate.engine }}/{{ certificate.method }}/{{ certificate.role }}{% raw %}"
+          "common_name={% endraw %}{{ certificate.common_name }}{% raw %}"
+          "ttl={% endraw %}{{ certificate.ttl }}{% raw %}" -}}
+          {{ .Data.certificate }}
+          {{ .Data.issuing_ca }}
+          {{- end }}{% endraw %}
+
+        vault.hashicorp.com/agent-inject-secret-{{ certificate.name }}.key: "true"
+        vault.hashicorp.com/secret-volume-path-{{ certificate.name }}.key: "{{ certificate.mount_path }}"
+        vault.hashicorp.com/agent-inject-template-{{ certificate.name }}.key: |
+          {% raw %}{{- with secret "{% endraw %}{{ certificate.engine }}/{{ certificate.method }}/{{ certificate.role }}{% raw %}"
+          "common_name={% endraw %}{{ certificate.common_name }}{% raw %}"
+          "ttl={% endraw %}{{ certificate.ttl }}{% raw %}" -}}
+          {{ .Data.private_key }}
+          {{- end }}{% endraw %}{{ '\n' }}
+{% endfor %}
+{% endif %}
+{% if console.deployment.vault.injector.kv is defined %}
+{% for secret in console.deployment.vault.injector.kv %}
+        vault.hashicorp.com/agent-inject-secret-{{ secret.mount_file_name }}: "true"
+        vault.hashicorp.com/secret-volume-path-{{ secret.mount_file_name }}: "{{ secret.mount_path }}"
+        vault.hashicorp.com/agent-inject-template-{{ secret.mount_file_name }}: |
+          {% raw %}{{- with secret "{% endraw %}{{ secret.vault_path }}{% raw %}" -}}
+          {{- index .Data "{% endraw %}{{ secret.vault_key }}{% raw %}" {% endraw %}{% if secret.base64 | default(false) %}{% raw %}| base64Decode{% endraw %}{% endif %}{% raw %} -}}
+          {{- end -}}{% endraw %}{{ '\n' }}
+{% endfor %}
+{% endif %}
+{% endif %}
+    spec:
+      restartPolicy: Always
+      serviceAccountName: console
+      schedulerName: default-scheduler
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: component
+                      operator: In
+                      values:
+                        - ui
+                topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 30
+      securityContext: {}
+      containers:
+        - name: console
+          image: {{ console.deployment.image }}
+          command:
+            - /opt/bridge/bin/bridge
+          args:
+            - '--public-dir=/opt/bridge/static'
+            - '--listen=https://0.0.0.0:8443'
+            - '--tls-cert-file={{ console.deployment.args.tls_cert_file }}'
+            - '--tls-key-file={{ console.deployment.args.tls_key_file }}'
+            - '--k8s-mode=in-cluster'
+            - '--base-address={{ console.deployment.args.base_address }}'
+            - '--user-auth=oidc'
+            - '--user-auth-oidc-issuer-url={{ console.deployment.args.oidc_issuer_url }}'
+            - '--user-auth-oidc-client-id={{ console.deployment.args.oidc_client_id }}'
+            - '--user-auth-oidc-client-secret-file={{ console.deployment.args.oidc_client_secret_file }}'
+            - '--cookie-encryption-key-file={{ console.deployment.args.cookie_encryption_key_file }}'
+            - '--cookie-authentication-key-file={{ console.deployment.args.cookie_authentication_key_file }}'
+            - '--user-auth-oidc-ca-file={{ console.deployment.args.oidc_ca_file }}'
+          resources:
+            limits:
+              cpu: {{ console.deployment.resources.limits.cpu }}
+              memory: {{ console.deployment.resources.limits.memory }}
+            requests:
+              cpu: {{ console.deployment.resources.requests.cpu }}
+              memory: {{ console.deployment.resources.requests.memory }}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8443
+              scheme: HTTPS
+            timeoutSeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8443
+              scheme: HTTPS
+            initialDelaySeconds: 0
+            timeoutSeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          ports:
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+          imagePullPolicy: IfNotPresent
+      serviceAccount: console
+      dnsPolicy: ClusterFirst
+  strategy:
+{% if console.deployment.strategy.rolling %}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 50%
+{% else %}
+    type: Recreate
+{% endif %}
+  revisionHistoryLimit: 10
+  progressDeadlineSeconds: 600

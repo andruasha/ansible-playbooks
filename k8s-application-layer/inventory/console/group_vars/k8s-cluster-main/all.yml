@@ -1,0 +1,2 @@
+cluster:
+  api_address: "https://192.168.122.10:6443"

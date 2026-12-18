@@ -1,0 +1,11 @@
+[local]
+localhost ansible_connection=local
+
+[dc1:children]
+k8s-cluster-main
+
+[k8s-cluster-main]
+main-console ansible_connection=local
+
+[console]
+main-console
