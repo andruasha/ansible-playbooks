@@ -1,5 +1,8 @@
 k8s_namespace: "app"
 
+istio:
+  enabled: true
+
 vault_address: "https://vault.k8s.ru:8200"
 vault_path_to_k8s_token: "TEST/K8S/KV/K8S"
 

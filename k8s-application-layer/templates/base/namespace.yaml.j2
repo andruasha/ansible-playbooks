@@ -3,5 +3,7 @@ kind: Namespace
 apiVersion: v1
 metadata:
   name: {{ k8s_namespace }}
+{% if istio is defined and istio.enabled %}
   labels:
     istio-injection: enabled
+{% endif %}

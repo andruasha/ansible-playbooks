@@ -9,5 +9,5 @@ EXTRA_VARS="{
 "
 
 ansible-playbook ../../k8s-application-layer/playbooks/deploy-application.yml \
-  -i ../../k8s-application-layer/inventory/hosts \
+  -i ../../k8s-application-layer/inventory/app/hosts \
   -e "$EXTRA_VARS"
